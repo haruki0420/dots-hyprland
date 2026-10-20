@@ -741,5 +741,15 @@
   "Ready to register": "登録の準備ができました",
   "Administrator authentication is required when saving. Move your head slightly if the IR light goes dark.": "保存時に管理者認証を行います。赤外線ライトが消える場合は、頭を少し動かしてください。",
   "Hide details": "詳細を閉じる",
-  "Show details": "詳細を表示"
+  "Show details": "詳細を表示",
+  "Face authentication": "顔認証",
+  "For unlocking the screen and after suspend": "ロック画面・スリープ復帰時の解除に使用",
+  "Registered faces (%1)": "登録済みの顔（%1件）",
+  "Refresh": "更新",
+  "No faces registered yet.": "顔はまだ登録されていません。",
+  "Could not read registered faces.": "登録一覧を読み込めませんでした。",
+  "ID %1 · Registered %2": "ID %1 ・登録日時 %2",
+  "Unlock with face authentication": "顔認証でロックを解除",
+  "Manage registered faces": "登録済みの顔・新規登録",
+  "Face registered. You can now enable face authentication.": "顔を登録しました。顔認証でのロック解除を有効にできます。"
 }
