@@ -28,15 +28,15 @@ Variants {
         required property var modelData
 
         // Hide when fullscreen
-        property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == monitor.name)
+        property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && monitor && workspace.monitor.name == monitor.name)
         property var activeWorkspaceWithFullscreen: workspacesForMonitor.filter(workspace => ((workspace.toplevels.values.filter(window => window.wayland?.fullscreen)[0] != undefined) && workspace.active))[0]
         visible: GlobalStates.screenLocked || (!(activeWorkspaceWithFullscreen != undefined)) || !Config?.options.background.hideWhenFullscreen
 
         // Workspaces
         property HyprlandMonitor monitor: Hyprland.monitorFor(modelData)
-        property list<var> relevantWindows: HyprlandData.windowList.filter(win => win.monitor == monitor?.id && win.workspace.id >= 0).sort((a, b) => a.workspace.id - b.workspace.id)
-        property int firstWorkspaceId: relevantWindows[0]?.workspace.id || 1
-        property int lastWorkspaceId: relevantWindows[relevantWindows.length - 1]?.workspace.id || 10
+        property list<var> relevantWindows: HyprlandData.windowList.filter(win => win.monitor == monitor?.id && (win.workspace?.id ?? -1) >= 0).sort((a, b) => (a.workspace?.id ?? 0) - (b.workspace?.id ?? 0))
+        property int firstWorkspaceId: relevantWindows[0]?.workspace?.id || 1
+        property int lastWorkspaceId: relevantWindows[relevantWindows.length - 1]?.workspace?.id || 10
         property int workspaceChunkSize: Config?.options.bar.workspaces.shown ?? 10
         property int totalWorkspaces: Math.ceil(lastWorkspaceId / workspaceChunkSize) * workspaceChunkSize
         // Wallpaper
@@ -51,12 +51,12 @@ Variants {
         readonly property real parallaxRation: Config.options.background.parallax.workspaceZoom
         property real minSuitableScale: 1 // Some reasonable init, to be updated
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
-        property int wallpaperWidth: modelData.width // Some reasonable init value, to be updated
-        property int wallpaperHeight: modelData.height // Some reasonable init value, to be updated
+        property int wallpaperWidth: modelData?.width ?? 0 // Some reasonable init value, to be updated
+        property int wallpaperHeight: modelData?.height ?? 0 // Some reasonable init value, to be updated
         property real scaledWallpaperWidth: wallpaperWidth * effectiveWallpaperScale
         property real scaledWallpaperHeight: wallpaperHeight * effectiveWallpaperScale
-        property real parallaxTotalPixelsX: Math.max(0, scaledWallpaperWidth - screen.width)
-        property real parallaxTotalPixelsY: Math.max(0, scaledWallpaperHeight - screen.height)
+        property real parallaxTotalPixelsX: Math.max(0, scaledWallpaperWidth - (screen?.width ?? 0))
+        property real parallaxTotalPixelsY: Math.max(0, scaledWallpaperHeight - (screen?.height ?? 0))
         readonly property bool verticalParallax: (Config.options.background.parallax.autoVertical && wallpaperHeight > wallpaperWidth) || Config.options.background.parallax.vertical
         // Colors
         property bool shouldBlur: (GlobalStates.screenLocked && Config.options.lock.blur.enable)
@@ -109,9 +109,16 @@ Variants {
             stdout: StdioCollector {
                 id: wallpaperSizeOutputCollector
                 onStreamFinished: {
-                    const output = wallpaperSizeOutputCollector.text;
-                    const [width, height] = output.split(" ").map(Number);
-                    const [screenWidth, screenHeight] = [bgRoot.screen.width, bgRoot.screen.height];
+                    if (!bgRoot.screen)
+                        return;
+                    const output = wallpaperSizeOutputCollector.text.trim();
+                    const parts = output.split(/\s+/);
+                    const width = Number(parts[0]);
+                    const height = Number(parts[1]);
+                    const screenWidth = bgRoot.screen?.width ?? 0;
+                    const screenHeight = bgRoot.screen?.height ?? 0;
+                    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || screenWidth <= 0 || screenHeight <= 0)
+                        return;
                     bgRoot.wallpaperWidth = width;
                     bgRoot.wallpaperHeight = height;
 
@@ -135,7 +142,7 @@ Variants {
                 cache: false
                 smooth: false
 
-                property int workspaceIndex: (bgRoot.monitor.activeWorkspace?.id ?? 1) - 1
+                property int workspaceIndex: (bgRoot.monitor?.activeWorkspace?.id ?? 1) - 1
                 property real middleFraction: 0.5
                 property real fraction: {
                     // 0 - start of the picture
@@ -166,16 +173,18 @@ Variants {
                 }
 
                 x: {
-                    if (bgRoot.screen.width > width) {
+                    const sw = bgRoot.screen?.width ?? 0;
+                    if (sw > width) {
                         // Center the picture
-                        return (bgRoot.screen.width - width) / 2;
+                        return (sw - width) / 2;
                     }
                     return - bgRoot.parallaxTotalPixelsX * usedFractionX;
                 }
                 y: {
-                    if (bgRoot.screen.height > height) {
+                    const sh = bgRoot.screen?.height ?? 0;
+                    if (sh > height) {
                         // Center the picture
-                        return (bgRoot.screen.height - height) / 2;
+                        return (sh - height) / 2;
                     }
                     return - bgRoot.parallaxTotalPixelsY * usedFractionY;
                 }
@@ -232,8 +241,8 @@ Variants {
                     var f = Config.options.background.parallax.widgetsFactor;
                     return f / bgRoot.parallaxRation;
                 }
-                readonly property real baseWallpaperOffsetX: (bgRoot.screen.width - wallpaper.width) / 2
-                readonly property real baseWallpaperOffsetY: (bgRoot.screen.height - wallpaper.height) / 2
+                readonly property real baseWallpaperOffsetX: ((bgRoot.screen?.width ?? 0) - wallpaper.width) / 2
+                readonly property real baseWallpaperOffsetY: ((bgRoot.screen?.height ?? 0) - wallpaper.height) / 2
                 readonly property real wallpaperTotalOffsetX: wallpaper.x - baseWallpaperOffsetX
                 readonly property real wallpaperTotalOffsetY: wallpaper.y - baseWallpaperOffsetY
                 readonly property bool locked: GlobalStates.screenLocked
@@ -257,10 +266,10 @@ Variants {
                 FadeLoader {
                     shown: Config.options.background.widgets.weather.enable
                     sourceComponent: WeatherWidget {
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
+                        screenWidth: bgRoot.screen?.width ?? 0
+                        screenHeight: bgRoot.screen?.height ?? 0
+                        scaledScreenWidth: bgRoot.screen?.width ?? 0
+                        scaledScreenHeight: bgRoot.screen?.height ?? 0
                         wallpaperScale: 1
                     }
                 }
@@ -268,10 +277,10 @@ Variants {
                 FadeLoader {
                     shown: Config.options.background.widgets.clock.enable
                     sourceComponent: ClockWidget {
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
+                        screenWidth: bgRoot.screen?.width ?? 0
+                        screenHeight: bgRoot.screen?.height ?? 0
+                        scaledScreenWidth: bgRoot.screen?.width ?? 0
+                        scaledScreenHeight: bgRoot.screen?.height ?? 0
                         wallpaperScale: 1
                         wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
                     }

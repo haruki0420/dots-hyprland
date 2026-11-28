@@ -46,21 +46,47 @@ Singleton {
 
     // Internals
 
+    function scheduleProc(proc) {
+        if (proc.running) {
+            proc.pendingRerun = true;
+        } else {
+            proc.running = true;
+        }
+    }
+
+    function finishProc(proc) {
+        if (proc.pendingRerun) {
+            proc.pendingRerun = false;
+            proc.running = true;
+        }
+    }
+
+    function parseJsonSafely(raw) {
+        const trimmed = (raw ?? "").trim();
+        if (!trimmed)
+            return null;
+        try {
+            return JSON.parse(trimmed);
+        } catch (e) {
+            return null;
+        }
+    }
+
     function updateWindowList() {
-        getClients.running = true;
+        scheduleProc(getClients);
     }
 
     function updateLayers() {
-        getLayers.running = true;
+        scheduleProc(getLayers);
     }
 
     function updateMonitors() {
-        getMonitors.running = true;
+        scheduleProc(getMonitors);
     }
 
     function updateWorkspaces() {
-        getWorkspaces.running = true;
-        getActiveWorkspace.running = true;
+        scheduleProc(getWorkspaces);
+        scheduleProc(getActiveWorkspace);
     }
 
     function updateAll() {
@@ -71,12 +97,19 @@ Singleton {
     }
 
     function biggestWindowForWorkspace(workspaceId) {
-        const windowsInThisWorkspace = HyprlandData.windowList.filter(w => w.workspace.id == workspaceId);
+        const windowsInThisWorkspace = HyprlandData.windowList.filter(w => w.workspace?.id == workspaceId);
         return windowsInThisWorkspace.reduce((maxWin, win) => {
             const maxArea = (maxWin?.size?.[0] ?? 0) * (maxWin?.size?.[1] ?? 0);
             const winArea = (win?.size?.[0] ?? 0) * (win?.size?.[1] ?? 0);
             return winArea > maxArea ? win : maxWin;
         }, null);
+    }
+
+    Timer {
+        id: updateDebounce
+        interval: 50
+        repeat: false
+        onTriggered: root.updateAll()
     }
 
     Component.onCompleted: {
@@ -89,17 +122,22 @@ Singleton {
         function onRawEvent(event) {
             // console.log("Hyprland raw event:", event.name);
             if (["openlayer", "closelayer", "screencast"].includes(event.name)) return;
-            updateAll()
+            updateDebounce.restart();
         }
     }
 
     Process {
         id: getClients
+        property bool pendingRerun: false
         command: ["hyprctl", "clients", "-j"]
+        onExited: root.finishProc(getClients)
         stdout: StdioCollector {
             id: clientsCollector
             onStreamFinished: {
-                root.windowList = JSON.parse(clientsCollector.text)
+                const parsed = root.parseJsonSafely(clientsCollector.text);
+                if (!Array.isArray(parsed))
+                    return;
+                root.windowList = parsed;
                 let tempWinByAddress = {};
                 for (var i = 0; i < root.windowList.length; ++i) {
                     var win = root.windowList[i];
@@ -113,33 +151,45 @@ Singleton {
 
     Process {
         id: getMonitors
+        property bool pendingRerun: false
         command: ["hyprctl", "monitors", "-j"]
+        onExited: root.finishProc(getMonitors)
         stdout: StdioCollector {
             id: monitorsCollector
             onStreamFinished: {
-                root.monitors = JSON.parse(monitorsCollector.text);
+                const parsed = root.parseJsonSafely(monitorsCollector.text);
+                if (Array.isArray(parsed))
+                    root.monitors = parsed;
             }
         }
     }
 
     Process {
         id: getLayers
+        property bool pendingRerun: false
         command: ["hyprctl", "layers", "-j"]
+        onExited: root.finishProc(getLayers)
         stdout: StdioCollector {
             id: layersCollector
             onStreamFinished: {
-                root.layers = JSON.parse(layersCollector.text);
+                const parsed = root.parseJsonSafely(layersCollector.text);
+                if (parsed !== null)
+                    root.layers = parsed;
             }
         }
     }
 
     Process {
         id: getWorkspaces
+        property bool pendingRerun: false
         command: ["hyprctl", "workspaces", "-j"]
+        onExited: root.finishProc(getWorkspaces)
         stdout: StdioCollector {
             id: workspacesCollector
             onStreamFinished: {
-                var rawWorkspaces = JSON.parse(workspacesCollector.text);
+                const rawWorkspaces = root.parseJsonSafely(workspacesCollector.text);
+                if (!Array.isArray(rawWorkspaces))
+                    return;
                 // Filter out invalid workspace ids (e.g. lock-screen temp workspace 2147483647 - N)
                 root.workspaces = rawWorkspaces.filter(ws => ws.id >= 1 && ws.id <= 100);
                 let tempWorkspaceById = {};
@@ -155,11 +205,15 @@ Singleton {
 
     Process {
         id: getActiveWorkspace
+        property bool pendingRerun: false
         command: ["hyprctl", "activeworkspace", "-j"]
+        onExited: root.finishProc(getActiveWorkspace)
         stdout: StdioCollector {
             id: activeWorkspaceCollector
             onStreamFinished: {
-                root.activeWorkspace = JSON.parse(activeWorkspaceCollector.text);
+                const parsed = root.parseJsonSafely(activeWorkspaceCollector.text);
+                if (parsed !== null)
+                    root.activeWorkspace = parsed;
             }
         }
     }

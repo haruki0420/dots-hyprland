@@ -84,7 +84,22 @@ Singleton {
     }
 
     function startHyprsunset() {
-        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset || hyprsunset`]);
+        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || hyprsunset`]);
+    }
+
+    function applyHyprctl(subcommand, value) {
+        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || { hyprsunset & sleep 0.25; }; hyprctl hyprsunset ${subcommand} ${value}`]);
+    }
+
+    function applyGammaSilent(gamma) {
+        root.gamma = Math.max(root.gammaLowerLimit, Math.min(100, gamma));
+        root.applyHyprctl("gamma", root.gamma);
+    }
+
+    function reapplyCurrentState() {
+        const targetTemp = root.temperatureActive ? root.colorTemperature : root.defaultColorTemperature;
+        root.applyHyprctl("temperature", targetTemp);
+        root.applyGammaSilent(root.gamma);
     }
 
     function load() {
@@ -98,7 +113,25 @@ Singleton {
         repeat: false
         onTriggered: {
             root.ensureState();
-            root.setGamma(root.gamma);
+            root.applyGammaSilent(root.gamma);
+        }
+    }
+
+    Timer {
+        id: screenRecoveryTimer
+        interval: 1500
+        repeat: false
+        onTriggered: {
+            if ((Quickshell.screens?.length ?? 0) === 0)
+                return;
+            root.reapplyCurrentState();
+        }
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            screenRecoveryTimer.restart();
         }
     }
 
@@ -106,14 +139,13 @@ Singleton {
         root.temperatureActive = true;
 
         // console.log("[Hyprsunset] Enabling");
-        root.startHyprsunset();
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.colorTemperature}`]);
+        root.applyHyprctl("temperature", root.colorTemperature);
     }
 
     function disableTemperature() {
         root.temperatureActive = false;
         // console.log("[Hyprsunset] Disabling");
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.defaultColorTemperature}`]);
+        root.applyHyprctl("temperature", root.defaultColorTemperature);
     }
 
     function setGamma(gamma) {
@@ -121,26 +153,39 @@ Singleton {
 
         root.gammaChangeAttempt();
 
-        root.startHyprsunset();
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset gamma ${root.gamma}`]);
+        root.applyHyprctl("gamma", root.gamma);
     }
 
     function fetchState() {
+        fetchProc.retriesLeft = 2;
         fetchProc.running = true;
+    }
+
+    Timer {
+        id: fetchRetryTimer
+        interval: 500
+        repeat: false
+        onTriggered: fetchProc.running = true
     }
 
     Process {
         id: fetchProc
+        property int retriesLeft: 2
         running: true
         command: ["bash", "-c", "hyprctl hyprsunset temperature"]
         stdout: StdioCollector {
             id: stateCollector
             onStreamFinished: {
                 const output = stateCollector.text.trim();
-                if (output.length == 0 || output.startsWith("Couldn't"))
+                if (output.length == 0 || output.startsWith("Couldn't")) {
                     root.temperatureActive = false;
-                else
+                    if (fetchProc.retriesLeft > 0) {
+                        fetchProc.retriesLeft--;
+                        fetchRetryTimer.restart();
+                    }
+                } else {
                     root.temperatureActive = (output != root.defaultColorTemperature); // 6000 is the default when off
+                }
                 // console.log("[Hyprsunset] Fetched state:", output, "->", root.temperatureActive);
             }
         }
@@ -166,7 +211,7 @@ Singleton {
         target: Config.options.light.night
         function onColorTemperatureChanged() {
             if (!root.temperatureActive) return;
-            Quickshell.execDetached(["hyprctl", "hyprsunset", "temperature", `${Config.options.light.night.colorTemperature}`]);
+            root.applyHyprctl("temperature", Config.options.light.night.colorTemperature);
         }
     }
 }

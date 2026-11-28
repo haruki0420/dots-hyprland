@@ -14,7 +14,8 @@ Item {
 
     property string activeWindowAddress: `0x${activeWindow?.HyprlandToplevel?.address}`
     property bool focusingThisMonitor: HyprlandData.activeWorkspace?.monitor == monitor?.name
-    property var biggestWindow: HyprlandData.biggestWindowForWorkspace(HyprlandData.monitors[root.monitor?.id]?.activeWorkspace.id)
+    readonly property var monitorData: root.monitor ? HyprlandData.monitors.find(m => m.id === root.monitor.id) : undefined
+    property var biggestWindow: HyprlandData.biggestWindowForWorkspace(monitorData?.activeWorkspace?.id)
 
     implicitWidth: colLayout.implicitWidth
 
