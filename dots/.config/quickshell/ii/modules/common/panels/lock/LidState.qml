@@ -69,8 +69,8 @@ Scope {
     }
 
     Component.onDestruction: {
-        retryTimer.stop();
-        query.running = false;
         monitor.running = false;
+        query.running = false;
+        retryTimer.stop();
     }
 }
