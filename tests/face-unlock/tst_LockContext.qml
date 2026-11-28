@@ -90,4 +90,25 @@ TestCase {
         Harness.fingerPam.finish(PamResult.Error);
         compare(Harness.starts, 1);
     }
+    function test_faceSuccessUnlocksBeforeStoppingFingerprintPam() {
+        subject.fingerprintsConfigured = true;
+        subject.tryFingerUnlock();
+        const fingerPam = Harness.fingerPam;
+        let lockedAtFingerAbort = true;
+        const onActive = () => {
+            if (!fingerPam.active)
+                lockedAtFingerAbort = GlobalStates.screenLocked;
+        };
+        const onUnlock = () => {
+            GlobalStates.screenLocked = false;
+        };
+        fingerPam.activeChanged.connect(onActive);
+        subject.unlocked.connect(onUnlock);
+        subject.tryFaceUnlock();
+        tryCompare(Harness, "starts", 2, 2200);
+        Harness.current.finish(PamResult.Success);
+        verify(!lockedAtFingerAbort);
+        fingerPam.activeChanged.disconnect(onActive);
+        subject.unlocked.disconnect(onUnlock);
+    }
 }

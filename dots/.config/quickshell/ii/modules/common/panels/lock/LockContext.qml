@@ -57,8 +57,8 @@ Scope {
                 if (GlobalStates.screenLocked) Qt.callLater(root.tryFaceUnlock);
             }
             onAuthenticated: {
-                root.stopFingerPam();
                 root.unlocked(LockContext.ActionEnum.Unlock);
+                root.stopFingerPam();
             }
         }
     }
@@ -87,10 +87,10 @@ Scope {
         id: passwordClearTimer
         interval: 10000
         onTriggered: {
-            if (!root.unlockInProgress) {
-                root.resetTargetAction();
-                root.clearText();
-            }
+            if (root.unlockInProgress)
+                return;
+            root.resetTargetAction();
+            root.clearText();
         }
     }
 
