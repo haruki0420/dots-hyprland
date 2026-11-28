@@ -22,7 +22,7 @@ LockScreen {
             if (GlobalStates.screenLocked)
                 return;
             var batch = "";
-            for (var j = 0; j < Quickshell.screens.length; ++j) {
+            for (var j = 0; j < (Quickshell.screens?.length ?? 0); ++j) {
                 var screen = Quickshell.screens[j];
                 if (!screen)
                     continue;
@@ -51,7 +51,7 @@ LockScreen {
                 // Lock: save workspace per monitor and move all to temp workspace in one batch
                 var next = {};
                 var batch = "";
-                for (var i = 0; i < Quickshell.screens.length; ++i) {
+                for (var i = 0; i < (Quickshell.screens?.length ?? 0); ++i) {
                     var screen = Quickshell.screens[i];
                     if (!screen)
                         continue;

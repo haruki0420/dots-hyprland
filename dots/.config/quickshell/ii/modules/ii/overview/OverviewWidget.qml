@@ -260,7 +260,7 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         drag.target: parent
                         onPressed: (mouse) => {
-                            root.draggingFromWorkspace = windowData?.workspace.id
+                            root.draggingFromWorkspace = windowData?.workspace?.id ?? -1
                             window.pressed = true
                             window.Drag.active = true
                             window.Drag.source = window
@@ -273,12 +273,16 @@ Item {
                             window.pressed = false
                             window.Drag.active = false
                             root.draggingFromWorkspace = -1
-                            if (targetWorkspace !== -1 && targetWorkspace !== windowData?.workspace.id) {
+                            if (targetWorkspace !== -1 && targetWorkspace !== windowData?.workspace?.id) {
                                 Hyprland.dispatch(`hl.dsp.window.move({ workspace = ${targetWorkspace}, follow = false, window = "address:${window.windowData?.address}" })`)
                                 updateWindowPosition.restart()
                             }
                             else {
-                                if (!window.windowData.floating) {
+                                if (!window.windowData?.floating) {
+                                    updateWindowPosition.restart()
+                                    return
+                                }
+                                if (root.workspaceImplicitWidth <= 0 || root.workspaceImplicitHeight <= 0 || !root.screen) {
                                     updateWindowPosition.restart()
                                     return
                                 }

@@ -162,7 +162,8 @@ Singleton {
 
     Timer {
         id: subscriberRestartTimer
-        interval: 5000
+        property int consecutiveFailures: 0
+        interval: Math.min(60000, 5000 * Math.pow(2, Math.min(consecutiveFailures, 3)))
         repeat: false
         onTriggered: {
             subscriber.running = true;
@@ -170,14 +171,28 @@ Singleton {
         }
     }
 
+    Timer {
+        id: subscriberHealthyTimer
+        interval: 30000
+        repeat: false
+        onTriggered: subscriberRestartTimer.consecutiveFailures = 0
+    }
+
     Process {
         id: subscriber
         running: true
         command: ["nmcli", "monitor"]
+        onStarted: subscriberHealthyTimer.restart()
         stdout: SplitParser {
             onRead: root.update()
         }
-        onExited: subscriberRestartTimer.restart()
+        onExited: {
+            subscriberHealthyTimer.stop();
+            if (subscriberRestartTimer.consecutiveFailures >= 10)
+                return;
+            subscriberRestartTimer.consecutiveFailures++;
+            subscriberRestartTimer.restart();
+        }
     }
 
     Process {
