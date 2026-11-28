@@ -3,6 +3,7 @@ import QtQml
 
 QtObject {
     property var current: null
+    property var fingerPam: null
     property int starts: 0
     property int aborts: 0
     property bool startAllowed: true
@@ -10,6 +11,7 @@ QtObject {
     property var query: null
     function reset() {
         current = null;
+        fingerPam = null;
         starts = 0;
         aborts = 0;
         startAllowed = true;

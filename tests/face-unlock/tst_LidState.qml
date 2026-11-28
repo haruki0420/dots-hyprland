@@ -58,4 +58,24 @@ TestCase {
         Harness.query.exited(1);
         verify(!subject.known);
     }
+    function test_staleFailedQueryCannotClearKnownLidState() {
+        Harness.query.started();
+        subject.readChange("{'LidIsClosed': <false>}");
+        verify(subject.known && !subject.closed);
+        Harness.query.exited(1);
+        verify(subject.known && !subject.closed);
+    }
+    function test_destructionStopsProcesses() {
+        const mon = Harness.monitor;
+        const qry = Harness.query;
+        qry.running = true;
+        let monStopped = false;
+        let qryStopped = false;
+        mon.runningChanged.connect(() => { if (!mon.running) monStopped = true; });
+        qry.runningChanged.connect(() => { if (!qry.running) qryStopped = true; });
+        subject.destroy();
+        wait(0);
+        verify(monStopped);
+        verify(qryStopped);
+    }
 }

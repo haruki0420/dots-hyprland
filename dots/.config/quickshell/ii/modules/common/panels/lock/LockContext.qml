@@ -87,7 +87,10 @@ Scope {
         id: passwordClearTimer
         interval: 10000
         onTriggered: {
-            root.reset();
+            if (!root.unlockInProgress) {
+                root.resetTargetAction();
+                root.clearText();
+            }
         }
     }
 
@@ -95,9 +98,11 @@ Scope {
         if (currentText.length > 0) {
             showFailure = false;
             GlobalStates.screenUnlockFailed = false;
+            passwordClearTimer.restart();
+        } else {
+            passwordClearTimer.stop();
         }
         GlobalStates.screenLockContainsCharacters = currentText.length > 0;
-        passwordClearTimer.restart();
     }
 
     function tryUnlock(alsoInhibitIdle = false) {
@@ -171,7 +176,7 @@ Scope {
             if (result == PamResult.Success) {
                 root.unlocked(root.targetAction);
                 stopFingerPam();
-            } else if (result == PamResult.Error) { // if timeout or etc..
+            } else if (result == PamResult.Error && GlobalStates.screenLocked) { // if timeout or etc..
                 tryFingerUnlock()
             }
         }

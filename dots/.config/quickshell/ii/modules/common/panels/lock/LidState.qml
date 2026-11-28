@@ -57,6 +57,7 @@ Scope {
             }
         }
         onExited: exitCode => {
+            if (query.startRevision !== root.revision) return;
             if (exitCode !== 0) root.known = false;
         }
     }
@@ -65,5 +66,11 @@ Scope {
         id: retryTimer
         interval: 5000
         onTriggered: monitor.running = true
+    }
+
+    Component.onDestruction: {
+        retryTimer.stop();
+        query.running = false;
+        monitor.running = false;
     }
 }
