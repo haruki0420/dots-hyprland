@@ -10,7 +10,11 @@ QtObject {
     function respond(text) {}
 
     function start() {
-        Harness.current = this;
+        if (config === "fprintd.conf") {
+            Harness.fingerPam = this;
+        } else {
+            Harness.current = this;
+        }
         Harness.starts++;
         active = Harness.startAllowed;
         return active;

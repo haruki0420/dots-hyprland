@@ -67,4 +67,27 @@ TestCase {
         wait(1600);
         compare(Harness.starts, 0);
     }
+    function test_retryFaceUnlockIsNotAbortedByPasswordClearTimer() {
+        subject.tryFaceUnlock();
+        tryCompare(Harness, "starts", 1, 2200);
+        Harness.current.finish(PamResult.Failed);
+        subject.currentText = "typed";
+        subject.retryFaceUnlock();
+        tryCompare(Harness, "starts", 2, 2200);
+        // After 10s from retryFaceUnlock(), passwordClearTimer must not abort active face auth.
+        wait(8800);
+        verify(subject.faceUnlockActive);
+        compare(Harness.aborts, 0);
+        Harness.current.finish(PamResult.Success);
+        compare(unlocked.count, 1);
+    }
+    function test_fingerprintErrorAfterUnlockDoesNotRestart() {
+        subject.fingerprintsConfigured = true;
+        subject.tryFingerUnlock();
+        compare(Harness.starts, 1);
+        verify(Harness.fingerPam !== null);
+        GlobalStates.screenLocked = false;
+        Harness.fingerPam.finish(PamResult.Error);
+        compare(Harness.starts, 1);
+    }
 }
