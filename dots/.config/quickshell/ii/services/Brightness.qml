@@ -19,11 +19,25 @@ Singleton {
     signal brightnessChanged()
 
     property var ddcMonitors: []
-    readonly property list<BrightnessMonitor> monitors: Quickshell.screens.map(screen => monitorComp.createObject(root, {
-        screen
-    }))
+    property list<BrightnessMonitor> monitors: []
+
+    function syncMonitors(): void {
+        const screens = Quickshell.screens ?? [];
+        const existingByScreen = new Map();
+        for (const mon of root.monitors) {
+            if (screens.includes(mon.screen))
+                existingByScreen.set(mon.screen, mon);
+            else
+                mon.destroy();
+        }
+        root.monitors = screens.map(screen =>
+            existingByScreen.get(screen) ?? monitorComp.createObject(root, { screen })
+        );
+    }
 
     function getMonitorForScreen(screen: ShellScreen): var {
+        if (!screen)
+            return undefined;
         return monitors.find(m => m.screen === screen);
     }
 
@@ -34,16 +48,18 @@ Singleton {
             return;
         }
 
-        const focusedName = Hyprland.focusedMonitor.name;
-        const monitor = monitors.find(m => focusedName === m.screen.name);
+        const focusedName = Hyprland.focusedMonitor?.name;
+        if (!focusedName)
+            return;
+        const monitor = monitors.find(m => focusedName === m.screen?.name);
         if (monitor)
             monitor.setBrightness(monitor.brightness + 0.05);
     }
 
     function decreaseBrightness(): void {
-        const focusedName = Hyprland.focusedMonitor.name;
-        const monitor = monitors.find(m => focusedName === m.screen.name);
-        if (monitor && monitor.brightness > 0) 
+        const focusedName = Hyprland.focusedMonitor?.name;
+        const monitor = focusedName ? monitors.find(m => focusedName === m.screen?.name) : undefined;
+        if (monitor && monitor.brightness > 0)
             monitor.setBrightness(monitor.brightness - 0.05);
         // if brightness is 0, then decrease gamma
         else {
@@ -53,9 +69,28 @@ Singleton {
 
     reloadableId: "brightness"
 
+    Timer {
+        id: ddcDetectDebounce
+        interval: 500
+        repeat: false
+        onTriggered: {
+            root.ddcMonitors = [];
+            if (!ddcProc.running)
+                ddcProc.running = true;
+        }
+    }
+
+    Component.onCompleted: syncMonitors()
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            root.syncMonitors();
+        }
+    }
+
     onMonitorsChanged: {
-        ddcMonitors = [];
-        ddcProc.running = true;
+        ddcDetectDebounce.restart();
     }
 
     function initializeMonitor(i: int): void {
@@ -77,9 +112,13 @@ Singleton {
             onRead: data => {
                 if (data.startsWith("Display ")) {
                     const lines = data.split("\n").map(l => l.trim());
+                    const connectorLine = lines.find(l => l.startsWith("DRM connector:"));
+                    const busLine = lines.find(l => l.startsWith("I2C bus:"));
+                    if (!connectorLine || !busLine || !busLine.includes("/dev/i2c-"))
+                        return;
                     root.ddcMonitors.push({
-                        name: lines.find(l => l.startsWith("DRM connector:")).split("-").slice(1).join('-'),
-                        busNum: lines.find(l => l.startsWith("I2C bus:")).split("/dev/i2c-")[1]
+                        name: connectorLine.split("-").slice(1).join('-'),
+                        busNum: busLine.split("/dev/i2c-")[1]
                     });
                 }
             }
@@ -118,11 +157,13 @@ Singleton {
             }
         }
         onMultipliedBrightnessChanged: {
-            if (monitor.animationEnabled) syncBrightness();
+            if (monitor.animateChanges) syncBrightness();
             else setTimer.restart();
         }
 
         function initialize() {
+            if (!screen)
+                return;
             monitor.ready = false;
             const match = root.ddcMonitors.find(m => m.name === screen.name && !root.monitors.slice(0, root.monitors.indexOf(this)).some(mon => mon.busNum === m.busNum));
             isDdc = !!match;
@@ -134,9 +175,15 @@ Singleton {
         readonly property Process initProc: Process {
             stdout: SplitParser {
                 onRead: data => {
-                    const [, , , current, max] = data.split(" ");
-                    monitor.rawMaxBrightness = parseInt(max);
-                    monitor.brightness = parseInt(current) / monitor.rawMaxBrightness;
+                    const parts = data.trim().split(/\s+/);
+                    if (parts.length < 5)
+                        return;
+                    const current = parseInt(parts[3]);
+                    const max = parseInt(parts[4]);
+                    if (!Number.isFinite(current) || !Number.isFinite(max) || max <= 0)
+                        return;
+                    monitor.rawMaxBrightness = max;
+                    monitor.brightness = current / max;
                     monitor.ready = true;
                 }
             }
@@ -198,7 +245,7 @@ Singleton {
         Scope {
             id: screenScope
             required property var modelData
-            property string screenName: modelData.name
+            property string screenName: modelData?.name ?? ""
             property string screenshotPath: `${root.screenshotDir}/screenshot-${screenName}.png`
             Connections {
                 enabled: Config.options.light.antiFlashbang.enable && Appearance.m3colors.darkmode
@@ -218,6 +265,8 @@ Singleton {
                 id: screenshotTimer
                 interval: 700 // This is what I have for a Hyprland ws anim
                 onTriggered: {
+                    if (!screenScope.screenName)
+                        return;
                     screenshotProc.running = false;
                     screenshotProc.running = true;
                 }
@@ -234,9 +283,11 @@ Singleton {
                     id: lightnessCollector
                     onStreamFinished: {
                         Quickshell.execDetached(["rm", screenScope.screenshotPath]); // Cleanup
-                        const lightness = lightnessCollector.text
-                        const newMultiplier = root.brightnessMultiplierForLightness(parseFloat(lightness))
-                        Brightness.getMonitorForScreen(screenScope.modelData).setBrightnessMultiplier(newMultiplier)
+                        const lightness = parseFloat(lightnessCollector.text);
+                        if (!Number.isFinite(lightness))
+                            return;
+                        const newMultiplier = root.brightnessMultiplierForLightness(lightness);
+                        Brightness.getMonitorForScreen(screenScope.modelData)?.setBrightnessMultiplier(newMultiplier);
                     }
                 }
             }

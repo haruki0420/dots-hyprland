@@ -160,6 +160,16 @@ Singleton {
         updateNetworkStrength.running = true;
     }
 
+    Timer {
+        id: subscriberRestartTimer
+        interval: 5000
+        repeat: false
+        onTriggered: {
+            subscriber.running = true;
+            root.update();
+        }
+    }
+
     Process {
         id: subscriber
         running: true
@@ -167,14 +177,20 @@ Singleton {
         stdout: SplitParser {
             onRead: root.update()
         }
+        onExited: subscriberRestartTimer.restart()
     }
 
     Process {
         id: updateConnectionType
-        property string buffer
+        property string buffer: ""
+        property bool pendingCheck: false
         command: ["sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
         running: true
         function startCheck() {
+            if (updateConnectionType.running) {
+                pendingCheck = true;
+                return;
+            }
             buffer = "";
             updateConnectionType.running = true;
         }
@@ -216,6 +232,11 @@ Singleton {
             root.wifiStatus = wifiStatus;
             root.ethernet = hasEthernet;
             root.wifi = hasWifi;
+            if (pendingCheck) {
+                pendingCheck = false;
+                buffer = "";
+                updateConnectionType.running = true;
+            }
         }
     }
 

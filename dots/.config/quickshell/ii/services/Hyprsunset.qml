@@ -87,6 +87,11 @@ Singleton {
         Quickshell.execDetached(["bash", "-c", `pidof hyprsunset || hyprsunset`]);
     }
 
+    function applyTemperature(temp) {
+        root.startHyprsunset();
+        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || sleep 0.25; hyprctl hyprsunset temperature ${temp}`]);
+    }
+
     function load() {
         root.startHyprsunset();
         root.ensureState();
@@ -102,18 +107,36 @@ Singleton {
         }
     }
 
+    Timer {
+        id: screenRecoveryTimer
+        interval: 1500
+        repeat: false
+        onTriggered: {
+            if ((Quickshell.screens?.length ?? 0) === 0)
+                return;
+            root.startHyprsunset();
+            updateHyprsunset.restart();
+        }
+    }
+
+    Connections {
+        target: Quickshell
+        function onScreensChanged() {
+            screenRecoveryTimer.restart();
+        }
+    }
+
     function enableTemperature() {
         root.temperatureActive = true;
 
         // console.log("[Hyprsunset] Enabling");
-        root.startHyprsunset();
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.colorTemperature}`]);
+        root.applyTemperature(root.colorTemperature);
     }
 
     function disableTemperature() {
         root.temperatureActive = false;
         // console.log("[Hyprsunset] Disabling");
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset temperature ${root.defaultColorTemperature}`]);
+        root.applyTemperature(root.defaultColorTemperature);
     }
 
     function setGamma(gamma) {
@@ -122,7 +145,7 @@ Singleton {
         root.gammaChangeAttempt();
 
         root.startHyprsunset();
-        Quickshell.execDetached(["bash", "-c", `hyprctl hyprsunset gamma ${root.gamma}`]);
+        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || sleep 0.25; hyprctl hyprsunset gamma ${root.gamma}`]);
     }
 
     function fetchState() {
