@@ -1,5 +1,6 @@
 pragma Singleton
 pragma ComponentBehavior: Bound
+import qs
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
@@ -53,11 +54,22 @@ Singleton {
     }
 
     function hasActive(element) {
-        return element?.activeFocus || Array.from(
-            element?.children
+        if (!element)
+            return false;
+        return element.activeFocus || Array.from(
+            element.children ?? []
         ).some(
             (child) => hasActive(child)
         );
+    }
+
+    Connections {
+        target: GlobalStates
+        function onScreenLockedChanged() {
+            if (GlobalStates.screenLocked && root.dismissable.length > 0) {
+                root.dismiss();
+            }
+        }
     }
 
     HyprlandFocusGrab {

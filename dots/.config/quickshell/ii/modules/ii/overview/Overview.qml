@@ -60,6 +60,9 @@ Scope {
                 GlobalStates.overviewOpen = false;
             }
         }
+        Component.onDestruction: {
+            GlobalFocusGrab.removeDismissable(panelWindow);
+        }
         implicitWidth: columnLayout.implicitWidth
         implicitHeight: columnLayout.implicitHeight
 
