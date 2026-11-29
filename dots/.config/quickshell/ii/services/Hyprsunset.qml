@@ -21,7 +21,7 @@ Singleton {
     property string to: Config.options?.light?.night?.to ?? "06:30"
     property bool automatic: Config.options?.light?.night?.automatic && (Config?.ready ?? true)
     property int colorTemperature: Config.options?.light?.night?.colorTemperature ?? 5000
-    property int defaultColorTemperature: 6000
+    property int defaultColorTemperature: 6500
     property int gamma: 100
     property bool shouldBeOn
     property bool firstEvaluation: true
@@ -84,11 +84,11 @@ Singleton {
     }
 
     function startHyprsunset() {
-        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || hyprsunset`]);
+        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || hyprsunset -t ${root.defaultColorTemperature}`]);
     }
 
     function applyHyprctl(subcommand, value) {
-        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || { hyprsunset & sleep 0.25; }; hyprctl hyprsunset ${subcommand} ${value}`]);
+        Quickshell.execDetached(["bash", "-c", `pidof hyprsunset >/dev/null || { hyprsunset -t ${root.defaultColorTemperature} & sleep 0.25; }; hyprctl hyprsunset ${subcommand} ${value}`]);
     }
 
     function applyGammaSilent(gamma) {
@@ -184,7 +184,7 @@ Singleton {
                         fetchRetryTimer.restart();
                     }
                 } else {
-                    root.temperatureActive = (output != root.defaultColorTemperature); // 6000 is the default when off
+                    root.temperatureActive = (output != root.defaultColorTemperature); // 6500 is the default when off
                 }
                 // console.log("[Hyprsunset] Fetched state:", output, "->", root.temperatureActive);
             }
