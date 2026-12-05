@@ -1,11 +1,29 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
 ContentPage {
+    id: root
     forceWidth: true
+
+    Loader {
+        id: faceEnrollmentLoader
+        active: false
+        source: "FaceEnrollmentDialog.qml"
+        onLoaded: {
+            item.parent = Overlay.overlay;
+            item.open();
+        }
+        Connections {
+            target: faceEnrollmentLoader.item
+            function onClosed() {
+                faceEnrollmentLoader.active = false;
+            }
+        }
+    }
 
     ContentSection {
         icon: "keyboard"
@@ -168,6 +186,32 @@ ContentPage {
 
         ContentSubsection {
             title: Translation.tr("Security")
+
+            ConfigSwitch {
+                buttonIcon: "face"
+                text: Translation.tr("Unlock with face authentication")
+                enabled: !Config.options.lock.useHyprlock
+                checked: Config.options.lock.security.faceUnlockOnResume
+                onCheckedChanged: {
+                    Config.options.lock.security.faceUnlockOnResume = checked;
+                }
+                StyledToolTip {
+                    text: Translation.tr("Requires Howdy and the quickshell-face PAM service. Password unlock remains available.")
+                }
+            }
+
+            RippleButtonWithIcon {
+                materialIcon: "face"
+                mainText: Translation.tr("Manage registered faces")
+                onClicked: faceEnrollmentLoader.active = true
+            }
+
+            StyledText {
+                Layout.fillWidth: true
+                visible: faceEnrollmentLoader.status === Loader.Error
+                wrapMode: Text.Wrap
+                text: Translation.tr("Could not open face registration. Other settings remain available.")
+            }
 
             ConfigSwitch {
                 buttonIcon: "settings_power"

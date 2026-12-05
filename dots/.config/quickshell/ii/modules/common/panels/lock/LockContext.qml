@@ -22,6 +22,46 @@ Scope {
     property bool fingerprintsConfigured: false
     property var targetAction: LockContext.ActionEnum.Unlock
     property bool alsoInhibitIdle: false
+    readonly property bool faceUnlockActive: faceUnlockLoader.item?.active ?? false
+    readonly property bool canRetryFaceUnlock: faceUnlockLoader.item?.retryAvailable ?? false
+
+    function tryFaceUnlock() {
+        faceUnlockLoader.item?.schedule();
+    }
+
+    function retryFaceUnlock() {
+        if (!canRetryFaceUnlock) return;
+        // An explicit retry switches back from password entry to the camera.
+        root.clearText();
+        root.tryFaceUnlock();
+    }
+
+    function stopFaceUnlock() {
+        faceUnlockLoader.item?.stop();
+    }
+
+    Loader {
+        id: faceUnlockLoader
+        active: Config.options.lock.security.faceUnlockOnResume
+        sourceComponent: FaceUnlock {
+            LidState { id: lidState }
+            readinessKnown: lidState.known
+            readonly property bool retryAvailable: lidState.known && !lidState.closed
+                && GlobalStates.screenLocked && root.targetAction === LockContext.ActionEnum.Unlock
+                && !root.unlockInProgress && !requested && !active
+            canAuthenticate: lidState.known && !lidState.closed && GlobalStates.screenLocked
+                && root.targetAction === LockContext.ActionEnum.Unlock
+                && root.currentText.length === 0 && !root.unlockInProgress
+            Component.onCompleted: {
+                // Also handle enabling the option while the screen is locked.
+                if (GlobalStates.screenLocked) Qt.callLater(root.tryFaceUnlock);
+            }
+            onAuthenticated: {
+                root.unlocked(LockContext.ActionEnum.Unlock);
+                root.stopFingerPam();
+            }
+        }
+    }
 
     function resetTargetAction() {
         root.targetAction = LockContext.ActionEnum.Unlock;
@@ -36,6 +76,7 @@ Scope {
     }
 
     function reset() {
+        stopFaceUnlock();
         root.resetTargetAction();
         root.clearText();
         root.unlockInProgress = false;
@@ -46,7 +87,10 @@ Scope {
         id: passwordClearTimer
         interval: 10000
         onTriggered: {
-            root.reset();
+            if (root.unlockInProgress)
+                return;
+            root.resetTargetAction();
+            root.clearText();
         }
     }
 
@@ -54,12 +98,15 @@ Scope {
         if (currentText.length > 0) {
             showFailure = false;
             GlobalStates.screenUnlockFailed = false;
+            passwordClearTimer.restart();
+        } else {
+            passwordClearTimer.stop();
         }
         GlobalStates.screenLockContainsCharacters = currentText.length > 0;
-        passwordClearTimer.restart();
     }
 
     function tryUnlock(alsoInhibitIdle = false) {
+        stopFaceUnlock();
         root.alsoInhibitIdle = alsoInhibitIdle;
         root.unlockInProgress = true;
         pam.start();
@@ -129,7 +176,7 @@ Scope {
             if (result == PamResult.Success) {
                 root.unlocked(root.targetAction);
                 stopFingerPam();
-            } else if (result == PamResult.Error) { // if timeout or etc..
+            } else if (result == PamResult.Error && GlobalStates.screenLocked) { // if timeout or etc..
                 tryFingerUnlock()
             }
         }

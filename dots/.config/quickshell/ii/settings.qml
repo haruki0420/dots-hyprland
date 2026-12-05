@@ -15,6 +15,8 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions as CF
+// Register the pages (and optional dialogs) used by the URL-based page loader.
+import qs.modules.settings as Settings
 
 ApplicationWindow {
     id: root
@@ -157,7 +159,7 @@ ApplicationWindow {
                 id: navRailWrapper
                 Layout.fillHeight: true
                 Layout.margins: 5
-                implicitWidth: navRail.expanded ? 150 : fab.baseSize
+                implicitWidth: navRail.expanded ? Math.max(150, navRail.implicitWidth) : fab.baseSize
                 Behavior on implicitWidth {
                     animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
                 }

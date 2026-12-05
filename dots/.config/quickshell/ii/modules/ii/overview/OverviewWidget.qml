@@ -20,25 +20,33 @@ Item {
     readonly property int effectiveActiveWorkspaceId: Math.max(1, Math.min(100, monitor?.activeWorkspace?.id ?? 1))
     readonly property int workspacesShown: Config.options.overview.rows * Config.options.overview.columns
     readonly property int workspaceGroup: Math.floor((effectiveActiveWorkspaceId - 1) / workspacesShown)
-    property bool monitorIsFocused: (Hyprland.focusedMonitor?.name == monitor.name)
+    property bool monitorIsFocused: (Hyprland.focusedMonitor?.name === monitor?.name)
     property var windows: HyprlandData.windowList
     property var windowByAddress: HyprlandData.windowByAddress
     property var windowAddresses: HyprlandData.addresses
-    property var monitorData: HyprlandData.monitors.find(m => m.id === root.monitor?.id)
+    property var monitorData: monitor ? HyprlandData.monitors.find(m => m.id === monitor.id) : undefined
     property real scale: Config.options.overview.scale
     property color activeBorderColor: Appearance.colors.colSecondary
 
-    property real workspaceImplicitWidth: (monitorData?.transform % 2 === 1) ? 
-        ((monitor.height - monitorData?.reserved[0] - monitorData?.reserved[2]) * root.scale / monitor.scale) :
-        ((monitor.width - monitorData?.reserved[0] - monitorData?.reserved[2]) * root.scale / monitor.scale)
-    property real workspaceImplicitHeight: (monitorData?.transform % 2 === 1) ? 
-        ((monitor.width - monitorData?.reserved[1] - monitorData?.reserved[3]) * root.scale / monitor.scale) :
-        ((monitor.height - monitorData?.reserved[1] - monitorData?.reserved[3]) * root.scale / monitor.scale)
+    readonly property real monitorWidth: monitor?.width ?? 0
+    readonly property real monitorHeight: monitor?.height ?? 0
+    readonly property real monitorScale: Math.max(0.01, monitor?.scale ?? 1)
+    readonly property real reservedLeft: monitorData?.reserved?.[0] ?? 0
+    readonly property real reservedTop: monitorData?.reserved?.[1] ?? 0
+    readonly property real reservedRight: monitorData?.reserved?.[2] ?? 0
+    readonly property real reservedBottom: monitorData?.reserved?.[3] ?? 0
+
+    property real workspaceImplicitWidth: (monitorData?.transform % 2 === 1) ?
+        ((monitorHeight - reservedLeft - reservedRight) * root.scale / monitorScale) :
+        ((monitorWidth - reservedLeft - reservedRight) * root.scale / monitorScale)
+    property real workspaceImplicitHeight: (monitorData?.transform % 2 === 1) ?
+        ((monitorWidth - reservedTop - reservedBottom) * root.scale / monitorScale) :
+        ((monitorHeight - reservedTop - reservedBottom) * root.scale / monitorScale)
     property real largeWorkspaceRadius: Appearance.rounding.large
     property real smallWorkspaceRadius: Appearance.rounding.verysmall
 
     property real workspaceNumberMargin: 80
-    property real workspaceNumberSize: 250 * monitor.scale
+    property real workspaceNumberSize: 250 * monitorScale
     property int workspaceZ: 0
     property int windowZ: 1
     property int windowDraggingZ: 99999
@@ -187,24 +195,24 @@ Item {
                 delegate: OverviewWindow {
                     id: window
                     required property var modelData
-                    property int monitorId: windowData?.monitor
+                    property int monitorId: windowData?.monitor ?? -1
                     property var monitor: HyprlandData.monitors.find(m => m.id == monitorId)
-                    property var address: `0x${modelData.HyprlandToplevel.address}`
+                    property var address: `0x${modelData?.HyprlandToplevel?.address ?? ""}`
                     toplevel: modelData
                     monitorData: this.monitor
                     scale: root.scale
-                    widgetMonitor: HyprlandData.monitors.find(m => m.id == root.monitor.id)
+                    widgetMonitor: root.monitor ? HyprlandData.monitors.find(m => m.id == root.monitor.id) : undefined
                     windowData: windowByAddress[address]
 
                     property bool atInitPosition: (initX == x && initY == y)
 
                     // Offset on the canvas
-                    property int workspaceColIndex: getWsColumn(windowData?.workspace.id)
-                    property int workspaceRowIndex: getWsRow(windowData?.workspace.id)
+                    property int workspaceColIndex: getWsColumn(windowData?.workspace?.id ?? 1)
+                    property int workspaceRowIndex: getWsRow(windowData?.workspace?.id ?? 1)
                     xOffset: (root.workspaceImplicitWidth + workspaceSpacing) * workspaceColIndex
                     yOffset: (root.workspaceImplicitHeight + workspaceSpacing) * workspaceRowIndex
-                    property real xWithinWorkspaceWidget: Math.max((windowData?.at[0] - (monitor?.x ?? 0) - monitorData?.reserved[0]) * root.scale, 0)
-                    property real yWithinWorkspaceWidget: Math.max((windowData?.at[1] - (monitor?.y ?? 0) - monitorData?.reserved[1]) * root.scale, 0)
+                    property real xWithinWorkspaceWidget: Math.max(((windowData?.at?.[0] ?? 0) - (monitor?.x ?? 0) - (monitorData?.reserved?.[0] ?? 0)) * root.scale, 0)
+                    property real yWithinWorkspaceWidget: Math.max(((windowData?.at?.[1] ?? 0) - (monitor?.y ?? 0) - (monitorData?.reserved?.[1] ?? 0)) * root.scale, 0)
 
                     // Radius
                     property real minRadius: Appearance.rounding.small
@@ -252,7 +260,7 @@ Item {
                         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         drag.target: parent
                         onPressed: (mouse) => {
-                            root.draggingFromWorkspace = windowData?.workspace.id
+                            root.draggingFromWorkspace = windowData?.workspace?.id ?? -1
                             window.pressed = true
                             window.Drag.active = true
                             window.Drag.source = window
@@ -265,12 +273,16 @@ Item {
                             window.pressed = false
                             window.Drag.active = false
                             root.draggingFromWorkspace = -1
-                            if (targetWorkspace !== -1 && targetWorkspace !== windowData?.workspace.id) {
+                            if (targetWorkspace !== -1 && targetWorkspace !== windowData?.workspace?.id) {
                                 Hyprland.dispatch(`hl.dsp.window.move({ workspace = ${targetWorkspace}, follow = false, window = "address:${window.windowData?.address}" })`)
                                 updateWindowPosition.restart()
                             }
                             else {
-                                if (!window.windowData.floating) {
+                                if (!window.windowData?.floating) {
+                                    updateWindowPosition.restart()
+                                    return
+                                }
+                                if (root.workspaceImplicitWidth <= 0 || root.workspaceImplicitHeight <= 0 || !root.screen) {
                                     updateWindowPosition.restart()
                                     return
                                 }

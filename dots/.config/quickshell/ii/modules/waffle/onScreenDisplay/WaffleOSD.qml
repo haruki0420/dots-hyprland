@@ -84,11 +84,13 @@ Scope {
         }
         sourceComponent: PanelWindow {
             id: panelWindow
+            screen: root.focusedScreen ?? Quickshell.screens[0] ?? null
 
             Connections {
                 target: root
                 function onFocusedScreenChanged() {
-                    osdRoot.screen = root.focusedScreen;
+                    if (root.focusedScreen)
+                        panelWindow.screen = root.focusedScreen;
                 }
             }
 

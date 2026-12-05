@@ -160,21 +160,52 @@ Singleton {
         updateNetworkStrength.running = true;
     }
 
+    Timer {
+        id: subscriberRestartTimer
+        property int consecutiveFailures: 0
+        interval: Math.min(60000, 5000 * Math.pow(2, Math.min(consecutiveFailures, 3)))
+        repeat: false
+        onTriggered: {
+            subscriber.running = true;
+            root.update();
+        }
+    }
+
+    Timer {
+        id: subscriberHealthyTimer
+        interval: 30000
+        repeat: false
+        onTriggered: subscriberRestartTimer.consecutiveFailures = 0
+    }
+
     Process {
         id: subscriber
         running: true
         command: ["nmcli", "monitor"]
+        onStarted: subscriberHealthyTimer.restart()
         stdout: SplitParser {
             onRead: root.update()
+        }
+        onExited: {
+            subscriberHealthyTimer.stop();
+            if (subscriberRestartTimer.consecutiveFailures >= 10)
+                return;
+            subscriberRestartTimer.consecutiveFailures++;
+            subscriberRestartTimer.restart();
         }
     }
 
     Process {
         id: updateConnectionType
-        property string buffer
+        property string buffer: ""
+        property bool pendingCheck: false
         command: ["sh", "-c", "nmcli -t -f TYPE,STATE d status && nmcli -t -f CONNECTIVITY g"]
         running: true
         function startCheck() {
+            if (updateConnectionType.running) {
+                pendingCheck = true;
+                return;
+            }
             buffer = "";
             updateConnectionType.running = true;
         }
@@ -216,6 +247,11 @@ Singleton {
             root.wifiStatus = wifiStatus;
             root.ethernet = hasEthernet;
             root.wifi = hasWifi;
+            if (pendingCheck) {
+                pendingCheck = false;
+                buffer = "";
+                updateConnectionType.running = true;
+            }
         }
     }
 

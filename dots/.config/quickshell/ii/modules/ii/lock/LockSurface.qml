@@ -111,6 +111,13 @@ MouseArea {
         scale: root.toolbarScale
         opacity: root.toolbarOpacity
 
+        Loader {
+            Layout.fillHeight: true
+            active: Config.options.lock.security.faceUnlockOnResume
+            visible: active && root.context.targetAction === LockContext.ActionEnum.Unlock
+            sourceComponent: FaceRetryButton { context: root.context }
+        }
+
         // Fingerprint
         Loader {
             Layout.leftMargin: 10
@@ -131,7 +138,8 @@ MouseArea {
         ToolbarTextField {
             id: passwordBox
             Layout.rightMargin: -Layout.leftMargin
-            placeholderText: GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password")
+            placeholderText: root.context.faceUnlockActive ? Translation.tr("Looking for your face…")
+                : GlobalStates.screenUnlockFailed ? Translation.tr("Incorrect password") : Translation.tr("Enter password")
 
             // Style
             clip: true

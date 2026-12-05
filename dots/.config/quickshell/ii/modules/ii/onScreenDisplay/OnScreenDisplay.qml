@@ -98,12 +98,14 @@ Scope {
 
         sourceComponent: PanelWindow {
             id: osdRoot
+            screen: root.focusedScreen ?? Quickshell.screens[0] ?? null
             color: "transparent"
 
             Connections {
                 target: root
                 function onFocusedScreenChanged() {
-                    osdRoot.screen = root.focusedScreen;
+                    if (root.focusedScreen)
+                        osdRoot.screen = root.focusedScreen;
                 }
             }
 
